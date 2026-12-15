@@ -1,0 +1,58 @@
+# ============================================================
+# OKID — Production configuration
+# ============================================================
+
+x-logging: &default-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+
+services:
+
+  # ----------------------------------------------------------
+  # PostgreSQL
+  # ----------------------------------------------------------
+
+  db:
+    restart: unless-stopped
+    logging: *default-logging
+
+
+  # ----------------------------------------------------------
+  # Django backend
+  # ----------------------------------------------------------
+
+  backend:
+    restart: unless-stopped
+    logging: *default-logging
+
+
+  # ----------------------------------------------------------
+  # Frontend — Traefik integration
+  # ----------------------------------------------------------
+
+  frontend:
+    restart: unless-stopped
+    logging: *default-logging
+
+    networks:
+      - default
+      - proxy
+
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}.rule=Host(`${DOMAIN:?DOMAIN is required}`)"
+      - "traefik.http.services.${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=80"
+
+
+# ============================================================
+# Infrastructure networks
+# ============================================================
+
+networks:
+
+  proxy:
+    external: true
+    name: traefik-proxy

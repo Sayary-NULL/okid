@@ -1,0 +1,98 @@
+# ============================================================
+# OKID — Base configuration
+# ============================================================
+
+services:
+
+  # ----------------------------------------------------------
+  # PostgreSQL
+  # ----------------------------------------------------------
+
+  db:
+    image: postgres:16-alpine
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-okid}
+      POSTGRES_USER: ${POSTGRES_USER:-okid}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+
+  # ----------------------------------------------------------
+  # Django backend
+  # ----------------------------------------------------------
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: ../docker/backend.Dockerfile
+
+    environment:
+      # Django
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-False}
+      DJANGO_HTTPS: ${DJANGO_HTTPS:-False}
+
+      # Hosts and origins
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+
+      # Database
+      POSTGRES_DB: ${POSTGRES_DB:-okid}
+      POSTGRES_USER: ${POSTGRES_USER:-okid}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      DATABASE_HOST: db
+
+      # External APIs
+      POISKKINO_API_KEY: ${POISKKINO_API_KEY}
+      SHIKIMORI_APP_NAME: ${SHIKIMORI_APP_NAME:-Sayary-SFL}
+
+    volumes:
+      - mediafiles:/app/mediafiles
+      - staticfiles:/app/staticfiles
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+
+  # ----------------------------------------------------------
+  # Frontend — Nginx + SPA
+  # ----------------------------------------------------------
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+
+      args:
+        VITE_API_URL: /api
+
+    depends_on:
+      - backend
+
+    volumes:
+      - staticfiles:/var/www/static:ro
+      - mediafiles:/var/www/media:ro
+
+
+# ============================================================
+# Persistent storage
+# ============================================================
+
+volumes:
+  pgdata:
+  mediafiles:
+  staticfiles:
